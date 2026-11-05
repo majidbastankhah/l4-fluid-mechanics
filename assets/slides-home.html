@@ -1,7 +1,7 @@
 <!-- Adds "Home" and "All slides" links to the slide menu (☰, bottom left; or press M),
      removes "Speaker View" from its Tools panel, and makes the speaker view (S) show only the
-     current slide and the notes (no upcoming slide), and lets the stylus erase drawings with its
-     barrel button or eraser end.
+     current slide and the notes (no upcoming slide), and lets the stylus erase drawings with either
+     side button or the eraser end.
      Included in every deck via slides/_metadata.yml (include-after-body). -->
 <style>
 .slide-menu-wrapper .slide-menu-toolbar > li.sm-link { padding: 0; }
@@ -48,16 +48,23 @@
   window.addEventListener('load', whenReady);
 })();
 
-// Pen eraser for the chalkboard (C / B): erase by holding the stylus's barrel button or by using
-// the eraser end of the pen, as in OneNote. The chalkboard plugin already erases with the right
-// mouse button, so these pen events are passed on to it as a right-button drag.
+// Pen eraser for the chalkboard (C / B): erase by holding EITHER stylus side button, or by using
+// the eraser end of the pen, as in OneNote. Browsers report the side buttons as the right button
+// (button 2), the middle button (button 1) or the eraser (button 5), depending on the pen and its
+// driver settings; all of these erase. The chalkboard plugin erases with the right mouse button,
+// so these events are passed on to it as a right-button drag.
+// Diagnostic: add ?pendebug to the slide address to show what each pen button reports.
 (function () {
-  function isPenEraser(e) {
-    return e.pointerType === 'pen' &&
-      (e.button === 2 || e.button === 5 || (e.buttons & 2) !== 0 || (e.buttons & 32) !== 0);
+  function isEraser(e) {
+    var b = e.button, bs = e.buttons;
+    if (e.pointerType === 'pen')
+      return b === 1 || b === 2 || b === 5 || (bs & (2 | 4 | 32)) !== 0;
+    if (e.pointerType === 'mouse')           // some pen drivers send a side button as a middle click
+      return b === 1;
+    return false;
   }
   function onBoard(t) { return t && t.tagName === 'CANVAS' && t.hasAttribute('data-chalkboard'); }
-  let target = null;
+  var target = null, pid = null;
   var R = 20;   // the plugin's sponge erases a circle of radius 20 px below-right of the pointer: centre it on the pen tip
   function relay(type, e) {
     target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window,
@@ -65,22 +72,41 @@
       button: 2, buttons: type === 'mouseup' ? 0 : 2 }));
   }
   document.addEventListener('pointerdown', function (e) {
-    if (!onBoard(e.target) || !isPenEraser(e)) return;
+    if (!onBoard(e.target) || !isEraser(e)) return;
     e.preventDefault(); e.stopPropagation();       // also stops the browser's own mouse events for this stroke
-    target = e.target;
+    target = e.target; pid = e.pointerId;
     try { target.setPointerCapture(e.pointerId); } catch (err) {}
     relay('mousedown', e);
   }, true);
   document.addEventListener('pointermove', function (e) {
-    if (!target || e.pointerType !== 'pen') return;
+    if (!target || e.pointerId !== pid) return;
     e.preventDefault(); relay('mousemove', e);
   }, true);
   ['pointerup', 'pointercancel'].forEach(function (t) {
     document.addEventListener(t, function (e) {
-      if (!target || e.pointerType !== 'pen') return;
-      e.preventDefault(); relay('mouseup', e); target = null;
+      if (!target || e.pointerId !== pid) return;
+      e.preventDefault(); relay('mouseup', e); target = null; pid = null;
     }, true);
   });
+  // no middle-click auto-scroll on the chalkboard
+  ['mousedown', 'auxclick'].forEach(function (t) {
+    document.addEventListener(t, function (e) {
+      if (onBoard(e.target) && e.button === 1) e.preventDefault();
+    }, true);
+  });
+
+  if (/[?&]pendebug\b/.test(location.search)) {
+    var box = document.createElement('div');
+    box.style.cssText = 'position:fixed;top:8px;right:8px;z-index:99999;background:rgba(0,0,0,.8);color:#fff;' +
+      'font:14px/1.4 monospace;padding:8px 12px;border-radius:6px;pointer-events:none;white-space:pre';
+    box.textContent = 'pendebug: hold a pen button and touch the screen';
+    var show = function () { if (!box.parentNode) document.body.appendChild(box); };
+    if (document.body) show(); else document.addEventListener('DOMContentLoaded', show);
+    document.addEventListener('pointerdown', function (e) {
+      box.textContent = 'pointerType: ' + e.pointerType + '\nbutton: ' + e.button + '\nbuttons: ' + e.buttons +
+        '\nerases: ' + (isEraser(e) ? 'yes' : 'no');
+    }, true);
+  }
 })();
 
 // Speaker view (S): show only the current slide (left) and the notes (right), no "upcoming" slide.
