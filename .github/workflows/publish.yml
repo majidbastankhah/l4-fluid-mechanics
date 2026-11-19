@@ -18,6 +18,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30          # a stuck run fails after 30 min instead of spinning for hours
     steps:
       - uses: actions/checkout@v5
 
@@ -30,15 +31,20 @@ jobs:
         run: quarto render
 
       - name: Set up Python (for the slide PDFs)
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
+      # The slide PDFs are a bonus: if this step fails, the site is still published.
+      # MathJax is installed locally so the PDFs do not depend on downloading it from a CDN.
       - name: Save every slide deck as a PDF (_site/slides/pdf/)
+        continue-on-error: true
+        timeout-minutes: 15
         run: |
           pip install playwright pypdf
           python -m playwright install --with-deps chromium
-          python _dev/make-slide-pdfs.py
+          npm install --prefix "$RUNNER_TEMP/mj" mathjax@2.7.9
+          MATHJAX2_DIR="$RUNNER_TEMP/mj/node_modules/mathjax" python _dev/make-slide-pdfs.py
 
       - uses: actions/upload-pages-artifact@v3
         with:
