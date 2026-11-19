@@ -12,9 +12,9 @@ HTML (website)
   * a block (paragraph, list, table) that contains blanks is followed by a solution box
     holding the same block with the blanks filled in (merged into the next solution box
     if one follows directly);
-  * before every solution box a writing pad is inserted (stylus/mouse, with an optional text box;
-    kept in the student's own browser); summaries read "Show solution". The confirmation step
-    ("Have you tried it yourself?") is added by assets/widgets/workshops.js.
+  * before every solution box a blank space is inserted, to write the attempt in with the
+    page-wide pen (✎ Annotate) of assets/widgets/workshops.js; summaries read "Show solution".
+    The confirmation step ("Have you tried it yourself?") is added by workshops.js.
 PDF (printable handout)
   * blanks become write-on lines; solution boxes are replaced by empty space to write in,
     sized roughly by the length of the solution.
@@ -49,8 +49,8 @@ local function filled_version(block)
 end
 
 local function attempt_box(chars)
-  -- writing pad built by assets/widgets/workshops.js; height (in px at 800 px width) grows
-  -- with the length of the solution, so longer steps get more room to write
+  -- blank writing space (sized by assets/widgets/workshops.js); height (in px at 800 px width)
+  -- grows with the length of the solution, so longer steps get more room to write
   local h = math.floor(math.max(320, math.min(1000, 220 + 0.6 * (chars or 0))))
   return pandoc.RawBlock("html", string.format('<div class="ws-attempt" data-h="%d"></div>', h))
 end

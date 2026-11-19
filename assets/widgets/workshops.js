@@ -2,9 +2,10 @@
  * Usage (at the end of a workshop page):
  *   <script src="../assets/widgets/workshops.js"></script>
  *
- * 1) Page tools (run on every page that loads this file): writing pads ("Your attempt": stylus,
- *    mouse or optional typing, remembered in the browser), and a "have you tried it yourself?"
- *    check before a solution is first opened.
+ * 1) Page tools (run on every page that loads this file): a blank space before each solution,
+ *    a page-wide pen ("✎ Annotate", bottom right: write anywhere on the page with a stylus or
+ *    mouse, remembered in the browser), and a "have you tried it yourself?" check before a
+ *    solution is first opened.
  *    The page structure (blanks, attempt boxes, solution boxes) is made by assets/workshop.lua.
  *
  * 2) Widget  <div class="widget" data-widget="couette-poiseuille"></div>
@@ -17,7 +18,8 @@
 
   // =====================================================================
   // PAGE TOOLS  ("try first, then reveal"; page structure is produced by assets/workshop.lua)
-  //  - .ws-attempt textarea: the student's own attempt, kept in this browser (localStorage)
+  //  - .ws-attempt: a blank space before each solution, to write the attempt in with the pen
+  //  - page-wide pen (✎ Annotate, bottom right): write anywhere on the page; kept in this browser
   //  - details.answer: the first time a solution is opened, ask "Have you tried it yourself?"
   // =====================================================================
   const CSS = [
@@ -27,28 +29,39 @@
     'details.answer[open]>summary{margin-bottom:.4rem}',
     '.quarto-dark details.answer>summary{color:#8fbcef}',
     '.quarto-dark details.answer[open]{background:rgba(143,188,239,.07)}',
-    '.ws-attempt{margin:.8rem 0 .3rem}',
-    '.ws-attempt label{display:block;font-size:.85rem;font-weight:600;color:#68246D;margin-bottom:.15rem}',
-    '.quarto-dark .ws-attempt label{color:#c79bd0}',
-    '.ws-attempt .pad-bar{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;margin-bottom:.25rem;font-size:.85rem}',
-    '.ws-attempt .pad-bar button{border:1px solid rgba(104,36,109,.45);background:transparent;color:inherit;border-radius:6px;padding:.05rem .55rem;font-size:.85rem;line-height:1.5}',
-    '.ws-attempt .pad-bar button.on{background:#68246D;border-color:#68246D;color:#fff}',
-    '.ws-attempt .pad-bar .sep{flex:1}',
-    '.ws-attempt .pad-bar .hint{opacity:.65;font-size:.8rem}',
-    '.ws-attempt canvas{display:block;width:100%;background:#fff;border:1px dashed rgba(104,36,109,.55);border-radius:6px;touch-action:none;cursor:crosshair}',
-    '.ws-attempt textarea{width:100%;min-height:4.2em;margin-top:.35rem;border:1px dashed rgba(104,36,109,.55);border-radius:6px;padding:.4rem .6rem;background:rgba(104,36,109,.03);color:inherit;font-size:.95rem;resize:vertical}',
+    '.ws-attempt{margin:.6rem 0 .3rem;position:relative}',
+    '.ws-attempt::before{content:"Your attempt";position:absolute;top:0;left:0;font-size:.78rem;font-weight:600;color:#68246D;opacity:.45}',
+    '.quarto-dark .ws-attempt::before{color:#c79bd0}',
     '.ws-confirm{margin:-.9rem 0 1.3rem;padding:.5rem .9rem;border:1px solid rgba(214,158,46,.6);background:rgba(214,158,46,.12);border-radius:6px;font-size:.92rem}',
     '.ws-confirm button{margin:.3rem .5rem 0 0;border:1px solid rgba(104,36,109,.55);background:transparent;color:inherit;border-radius:6px;padding:.1rem .7rem}',
     '.ws-confirm button.yes{background:#68246D;border-color:#68246D;color:#fff}',
     '.blank{display:inline-block;min-width:3.2em;border-bottom:1.5px solid currentColor;margin:0 .15em;height:1.1em;vertical-align:baseline;opacity:.7}',
     '.filled{background:rgba(43,108,176,.13);border-radius:3px;padding:0 .2em}',
     '.ws-part{border-top:2px solid rgba(104,36,109,.35);margin-top:2.2rem;padding-top:.4rem}',
+    /* page-wide pen */
+    '#ws-ink-canvas{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:1020}',
+    'html.ws-ink-on body{touch-action:none;-webkit-user-select:none;user-select:none}',
+    'html.ws-ink-on main{cursor:crosshair}',
+    '.ws-ink-bar{position:fixed;right:14px;bottom:14px;z-index:1045;display:flex;align-items:center;gap:.3rem;flex-wrap:wrap;justify-content:flex-end;' +
+      'background:rgba(255,255,255,.96);border:1px solid rgba(104,36,109,.35);border-radius:22px;padding:.25rem .35rem;box-shadow:0 2px 10px rgba(0,0,0,.18);font-size:.9rem}',
+    '.quarto-dark .ws-ink-bar{background:rgba(34,34,40,.96);border-color:rgba(199,155,208,.45)}',
+    '.ws-ink-bar button{border:1px solid rgba(104,36,109,.45);background:transparent;color:inherit;border-radius:16px;padding:.15rem .65rem;line-height:1.5;font-size:.9rem;cursor:pointer}',
+    '.ws-ink-bar button.on{background:#68246D;border-color:#68246D;color:#fff}',
+    '.ws-ink-bar .ws-ink-main{font-weight:600}',
+    '.ws-ink-bar .ws-ink-tools{display:none;align-items:center;gap:.3rem;flex-wrap:wrap}',
+    'html.ws-ink-on .ws-ink-bar .ws-ink-tools{display:flex}',
+    '.ws-ink-bar button.ws-ink-col{width:1.6rem;height:1.6rem;padding:0;border-radius:50%;border:2px solid transparent}',
+    '.ws-ink-bar button.ws-ink-col.on{border-color:#68246D;box-shadow:0 0 0 2px #fff inset}',
+    '@media print{#ws-ink-canvas,.ws-ink-bar{display:none !important}}',
     /* keep long equations and tables inside the column on narrow screens (scroll instead of overflow) */
     'main mjx-container[display="true"]{overflow-x:auto;overflow-y:hidden;max-width:100%;min-width:0 !important;padding-bottom:2px}',
     'main table{display:block;max-width:100%;overflow-x:auto}'
   ].join('\n');
 
-  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+  function store(k, v) {
+    try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); }
+    catch (e) { return null; }
+  }
 
   function pageTools() {
     if (document.getElementById('ws-tools-css')) return;
@@ -57,8 +70,8 @@
     document.head.appendChild(st);
     const page = 'l4fm-ws:' + location.pathname.split('/').pop();
 
-    // writing pads: stylus / mouse (finger scrolls unless "Finger" is switched on), optional text box
-    document.querySelectorAll('.ws-attempt').forEach((box, i) => inkPad(box, page + ':attempt:' + i));
+    blankSpaces();
+    pageInk(page);
 
     // ask before the first reveal of each solution
     document.querySelectorAll('details.answer').forEach((d, i) => {
@@ -80,119 +93,227 @@
     });
   }
 
-
-  // ---------------------------------------------------------------------
-  // Writing pad. Strokes are stored in coordinates normalised by the canvas width,
-  // so they redraw correctly at any screen size; saved in localStorage (this browser only).
-  // ---------------------------------------------------------------------
-  function inkPad(box, key) {
-    let state = { ratio: (parseFloat(box.dataset.h) || 300) / 800, strokes: [], text: '' };
-    try { const v = JSON.parse(store(key) || 'null'); if (v && v.strokes) state = Object.assign(state, v); } catch (e) {}
-    const save = () => store(key, JSON.stringify(state));
-
-    box.innerHTML =
-      '<div class="pad-bar"><label style="margin:0">Your attempt</label>' +
-      '<button type="button" data-a="pen" class="on" title="Write">✎ Pen</button>' +
-      '<button type="button" data-a="eraser" title="Erase strokes">⌫ Eraser</button>' +
-      '<button type="button" data-a="finger" title="Allow drawing with a finger (otherwise a finger scrolls the page)">☝ Finger</button>' +
-      '<button type="button" data-a="undo" title="Undo last stroke">↶ Undo</button>' +
-      '<button type="button" data-a="clear" title="Clear this pad">Clear</button>' +
-      '<button type="button" data-a="more" title="Add more writing space">＋ More space</button>' +
-      '<span class="sep"></span><button type="button" data-a="type" title="Type instead of (or as well as) writing">⌨ Type</button></div>' +
-      '<canvas aria-label="Writing space for your own attempt"></canvas>' +
-      '<textarea placeholder="Type key steps here (optional)" hidden></textarea>';
-    const cv = box.querySelector('canvas'), ctx = cv.getContext('2d');
-    const ta = box.querySelector('textarea');
-    const btn = a => box.querySelector('[data-a="' + a + '"]');
-    let tool = 'pen', finger = false, cur = null, lastTouchY = null, clearArmed = false;
-    if (state.text) { ta.hidden = false; ta.value = state.text; btn('type').classList.add('on'); }
-
-    function size() {
-      const w = cv.clientWidth || box.clientWidth || 800;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      cv.style.height = Math.round(w * state.ratio) + 'px';
-      cv.width = Math.round(w * dpr); cv.height = Math.round(w * state.ratio * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      redraw();
-    }
-    function W() { return cv.clientWidth || 800; }
-    function ruled() {
-      const w = W(), h = w * state.ratio, gap = Math.max(26, w * 0.04);
-      ctx.strokeStyle = 'rgba(104,36,109,.10)'; ctx.lineWidth = 1;
-      for (let y = gap; y < h; y += gap) { ctx.beginPath(); ctx.moveTo(8, y); ctx.lineTo(w - 8, y); ctx.stroke(); }
-    }
-    function drawStroke(st) {
-      const w = W(), p = st.p;
-      ctx.strokeStyle = '#1b1b1f'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      if (p.length === 1) { ctx.fillStyle = '#1b1b1f'; ctx.beginPath(); ctx.arc(p[0][0] * w, p[0][1] * w, 1.2, 0, 7); ctx.fill(); return; }
-      for (let k = 1; k < p.length; k++) {
-        ctx.lineWidth = 0.8 + 2.2 * (p[k][2] || 0.5);
-        ctx.beginPath(); ctx.moveTo(p[k - 1][0] * w, p[k - 1][1] * w); ctx.lineTo(p[k][0] * w, p[k][1] * w); ctx.stroke();
-      }
-    }
-    function redraw() {
-      const w = W(); ctx.clearRect(0, 0, w, w * state.ratio); ruled();
-      state.strokes.forEach(drawStroke);
-    }
-    function pos(e) {
-      const r = cv.getBoundingClientRect(), w = r.width;
-      const pr = e.pointerType === 'pen' ? (e.pressure || 0.5) : 0.5;
-      return [+((e.clientX - r.left) / w).toFixed(4), +((e.clientY - r.top) / w).toFixed(4), +pr.toFixed(2)];
-    }
-    function erase(pt) {
-      const r = 12 / W(), n = state.strokes.length;
-      state.strokes = state.strokes.filter(st => !st.p.some(q => Math.hypot(q[0] - pt[0], q[1] - pt[1]) < r));
-      if (state.strokes.length !== n) redraw();
-    }
-    const canDraw = e => e.pointerType === 'pen' || e.pointerType === 'mouse' || (e.pointerType === 'touch' && finger);
-
-    cv.addEventListener('pointerdown', e => {
-      if (!canDraw(e)) { lastTouchY = e.clientY; return; }        // a finger scrolls the page instead
-      e.preventDefault(); cv.setPointerCapture(e.pointerId);
-      const pt = pos(e);
-      if (tool === 'eraser') { cur = { erasing: true }; erase(pt); return; }
-      cur = { p: [pt] }; state.strokes.push(cur);
+  // Blank writing space before each solution: data-h is its height in px for an 800 px wide column.
+  function blankSpaces() {
+    const boxes = document.querySelectorAll('.ws-attempt');
+    const fit = () => boxes.forEach(b => {
+      const w = b.clientWidth || 800;
+      b.style.height = Math.round(w * (parseFloat(b.dataset.h) || 320) / 800) + 'px';
     });
-    cv.addEventListener('pointermove', e => {
-      if (!cur) {
-        if (lastTouchY !== null && e.pointerType === 'touch') { window.scrollBy(0, lastTouchY - e.clientY); lastTouchY = e.clientY; }
+    fit();
+    let t = null;
+    window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(fit, 100); });
+  }
+
+  // ---------------------------------------------------------------------
+  // Page-wide pen. Press "✎ Annotate" and write anywhere on the page with a stylus or mouse
+  // (a finger scrolls unless "Finger" is on). Holding a pen side button, using the eraser end of
+  // the pen, or the right mouse button erases. Links, buttons and "Show solution" still work.
+  // Each stroke is pinned to the block of content (paragraph, equation, figure, list item,
+  // blank space, ...) it starts on, so it moves with that block when solutions are opened or
+  // the window is resized, and is hidden while its block is hidden (e.g. a closed solution).
+  // Kept in this browser only (localStorage), per page.
+  // ---------------------------------------------------------------------
+  function pageInk(page) {
+    const main = document.querySelector('main') || document.body;
+    const SEL = 'h1,h2,h3,h4,h5,p,li,dt,dd,figure,table,pre,blockquote,hr,.ws-attempt,.widget,details.answer>summary,.callout';
+    const anchors = Array.from(main.querySelectorAll(SEL)).filter(e => !e.closest('.widget') || e.classList.contains('widget'));
+    const sigOf = e => e.tagName + ':' + (e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    const KEY = page.replace('l4fm-ws:', 'l4fm-ws-ink:');
+    const COLS = { k: null, r: '#d62828', b: '#1d4ed8', g: '#15803d' };
+    const dark = () => document.body.classList.contains('quarto-dark');
+    const colour = c => COLS[c] || (dark() ? '#f1f1f4' : '#1b1b1f');
+
+    let strokes = [];
+    try { const v = JSON.parse(store(KEY) || 'null'); if (v && Array.isArray(v.strokes)) strokes = v.strokes; } catch (e) {}
+    migrateOldPads();
+    // re-find each stroke's block if the page has been edited since (match by its start text)
+    const bySig = {};
+    anchors.forEach((e, i) => { const s = sigOf(e); if (!(s in bySig)) bySig[s] = i; });
+    strokes.forEach(s => { if (s.s && (!anchors[s.a] || sigOf(anchors[s.a]) !== s.s) && s.s in bySig) s.a = bySig[s.s]; });
+    const save = () => store(KEY, strokes.length ? JSON.stringify({ v: 1, strokes }) : null);
+
+    // ----- canvas (viewport-sized, redrawn on scroll) -----
+    const cv = document.createElement('canvas'); cv.id = 'ws-ink-canvas'; cv.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(cv);
+    const ctx = cv.getContext('2d');
+    let dpr = 1;
+    function sizeCanvas() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cv.width = Math.round(window.innerWidth * dpr); cv.height = Math.round(window.innerHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    function hidden(e) {                       // e.g. inside a closed solution box
+      if (e.checkVisibility) return !e.checkVisibility();
+      for (let d = e.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) {
+        if (!d.open && !e.closest('summary')) return true;
+      }
+      return false;
+    }
+    function origin(a) {                       // viewport position of a block's top-left, or null if hidden
+      const e = anchors[a]; if (!e) return null;
+      const r = e.getBoundingClientRect();
+      if ((r.width === 0 && r.height === 0) || hidden(e)) return null;
+      return [r.left, r.top];
+    }
+    function seg(s, o, k) {
+      const p = s.p, a = p[k - 1], b = p[k];
+      ctx.lineWidth = (s.w || 2.4) * (0.55 + 0.9 * ((b[2] == null ? 0.5 : b[2])));
+      ctx.beginPath(); ctx.moveTo(o[0] + a[0], o[1] + a[1]); ctx.lineTo(o[0] + b[0], o[1] + b[1]); ctx.stroke();
+    }
+    function drawStroke(s, cache) {
+      const o = cache ? (s.a in cache ? cache[s.a] : (cache[s.a] = origin(s.a))) : origin(s.a);
+      if (!o) return;
+      const p = s.p, H = window.innerHeight, W = window.innerWidth;
+      let y0 = Infinity, y1 = -Infinity;
+      for (const q of p) { if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; }
+      if (o[1] + y1 < -20 || o[1] + y0 > H + 20 || o[0] > W + 400 || o[0] < -W - 400) return;   // off screen
+      ctx.strokeStyle = ctx.fillStyle = colour(s.c); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      if (p.length === 1) { ctx.beginPath(); ctx.arc(o[0] + p[0][0], o[1] + p[0][1], 1.6, 0, 7); ctx.fill(); return; }
+      for (let k = 1; k < p.length; k++) seg(s, o, k);
+    }
+    let raf = 0;
+    function redraw() {
+      raf = 0;
+      ctx.clearRect(0, 0, cv.width / dpr, cv.height / dpr);
+      const cache = {};
+      strokes.forEach(s => drawStroke(s, cache));
+    }
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(redraw); };
+    sizeCanvas(); redraw();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', () => { sizeCanvas(); schedule(); });
+    document.addEventListener('toggle', schedule, true);                 // a solution opened/closed
+    if ('ResizeObserver' in window) new ResizeObserver(schedule).observe(main);
+    if ('MutationObserver' in window) new MutationObserver(schedule).observe(document.body, { attributes: true, attributeFilter: ['class'] });  // light/dark switch
+    window.addEventListener('load', schedule);
+
+    // ----- toolbar -----
+    const bar = document.createElement('div'); bar.className = 'ws-ink-bar';
+    bar.innerHTML =
+      '<span class="ws-ink-tools">' +
+      Object.keys(COLS).map(c => '<button type="button" class="ws-ink-col' + (c === 'k' ? ' on' : '') + '" data-c="' + c + '" title="Colour" style="background:' + (COLS[c] || '#1b1b1f') + '"></button>').join('') +
+      '<button type="button" data-a="eraser" title="Erase strokes (or hold a pen side button / use the eraser end)">⌫ Eraser</button>' +
+      '<button type="button" data-a="undo" title="Undo last stroke">↶ Undo</button>' +
+      '<button type="button" data-a="clear" title="Remove all writing on this page">Clear page</button>' +
+      '<button type="button" data-a="finger" title="Write with a finger (otherwise a finger scrolls the page)">☝ Finger</button>' +
+      '</span>' +
+      '<button type="button" class="ws-ink-main" data-a="toggle" title="Write on this page with a stylus or mouse">✎ Annotate</button>';
+    document.body.appendChild(bar);
+    const btn = a => bar.querySelector('[data-a="' + a + '"]');
+    let on = false, tool = 'pen', col = 'k', finger = false, clearArmed = false;
+    function setOn(v) {
+      on = v;
+      document.documentElement.classList.toggle('ws-ink-on', on);
+      btn('toggle').textContent = on ? '✓ Done' : '✎ Annotate';
+      btn('toggle').classList.toggle('on', on);
+      if (!on) { tool = 'pen'; btn('eraser').classList.remove('on'); }
+    }
+    bar.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.c) {
+        col = b.dataset.c; tool = 'pen'; btn('eraser').classList.remove('on');
+        bar.querySelectorAll('.ws-ink-col').forEach(x => x.classList.toggle('on', x === b));
         return;
       }
-      const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-      evs.forEach(ev => {
-        const pt = pos(ev);
-        if (cur.erasing) { erase(pt); return; }
-        const p = cur.p, a = p[p.length - 1];
-        p.push(pt);
-        const w = W();
-        ctx.strokeStyle = '#1b1b1f'; ctx.lineCap = 'round'; ctx.lineWidth = 0.8 + 2.2 * pt[2];
-        ctx.beginPath(); ctx.moveTo(a[0] * w, a[1] * w); ctx.lineTo(pt[0] * w, pt[1] * w); ctx.stroke();
-      });
-    });
-    const end = () => { if (cur) { if (!cur.erasing && cur.p.length === 1) drawStroke(cur); cur = null; save(); } lastTouchY = null; };
-    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); cv.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') end(); });
-
-    box.querySelector('.pad-bar').addEventListener('click', e => {
-      const b = e.target.closest('button'); if (!b) return;
       const a = b.dataset.a;
-      if (a === 'pen' || a === 'eraser') { tool = a; btn('pen').classList.toggle('on', a === 'pen'); btn('eraser').classList.toggle('on', a === 'eraser'); }
+      if (a === 'toggle') setOn(!on);
+      if (a === 'eraser') { tool = tool === 'eraser' ? 'pen' : 'eraser'; b.classList.toggle('on', tool === 'eraser'); }
+      if (a === 'undo') { strokes.pop(); save(); schedule(); }
       if (a === 'finger') { finger = !finger; b.classList.toggle('on', finger); }
-      if (a === 'undo') { state.strokes.pop(); redraw(); save(); }
       if (a === 'clear') {
-        if (!clearArmed) { clearArmed = true; b.textContent = 'Clear all?'; setTimeout(() => { clearArmed = false; b.textContent = 'Clear'; }, 2500); return; }
-        state.strokes = []; clearArmed = false; b.textContent = 'Clear'; redraw(); save();
+        if (!clearArmed) { clearArmed = true; b.textContent = 'Clear all?'; setTimeout(() => { clearArmed = false; b.textContent = 'Clear page'; }, 2500); return; }
+        strokes = []; clearArmed = false; b.textContent = 'Clear page'; save(); schedule();
       }
-      if (a === 'more') { state.ratio += 0.25; size(); save(); }
-      if (a === 'type') { ta.hidden = !ta.hidden; b.classList.toggle('on', !ta.hidden); if (!ta.hidden) ta.focus(); }
     });
-    ta.addEventListener('input', () => { state.text = ta.value; save(); });
 
-    let rt = null;
-    window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(size, 150); });
-    if ('IntersectionObserver' in window) {        // canvases inside collapsed/hidden parts get sized when shown
-      new IntersectionObserver(es => { if (es[0].isIntersecting && Math.abs(cv.width / (window.devicePixelRatio || 1) - cv.clientWidth) > 2) size(); }).observe(cv);
+    // ----- input -----
+    const SKIP = 'a,button,summary,input,select,textarea,label,.ws-ink-bar,.ws-confirm,#quarto-header,.navbar,#quarto-search-results,.aa-DetachedOverlay';
+    function eraserButton(e) {
+      if (e.pointerType === 'pen') return e.button === 1 || e.button === 2 || e.button === 5 || (e.buttons & (2 | 4 | 32)) !== 0;
+      if (e.pointerType === 'mouse') return e.button === 2;
+      return false;
     }
-    size();
+    function anchorFor(x, y) {                  // x, y in viewport coordinates
+      let best = -1, bestH = Infinity, above = -1, aboveB = -Infinity;
+      for (let i = 0; i < anchors.length; i++) {
+        const r = anchors[i].getBoundingClientRect();
+        if ((r.width === 0 && r.height === 0) || hidden(anchors[i])) continue;
+        if (y >= r.top && y <= r.bottom) { if (r.height < bestH) { bestH = r.height; best = i; } }
+        else if (r.bottom < y && r.bottom > aboveB) { aboveB = r.bottom; above = i; }
+      }
+      if (best < 0) best = above;
+      if (best < 0) for (let i = 0; i < anchors.length; i++) { const r = anchors[i].getBoundingClientRect(); if (r.width || r.height) { best = i; break; } }
+      return best;
+    }
+    function eraseAt(x, y) {
+      const R = 12, cache = {}, n = strokes.length;
+      strokes = strokes.filter(s => {
+        const o = s.a in cache ? cache[s.a] : (cache[s.a] = origin(s.a));
+        if (!o) return true;
+        return !s.p.some(q => Math.hypot(o[0] + q[0] - x, o[1] + q[1] - y) < R);
+      });
+      if (strokes.length !== n) schedule();
+    }
+    let cur = null, pid = null, touchY = null;
+    document.addEventListener('pointerdown', e => {
+      if (!on) return;
+      if (e.target.closest && e.target.closest(SKIP)) return;
+      if (e.pointerType === 'touch' && !finger) { touchY = e.clientY; pid = e.pointerId; return; }   // finger scrolls
+      if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
+      e.preventDefault(); e.stopPropagation();
+      pid = e.pointerId;
+      try { e.target.setPointerCapture(e.pointerId); } catch (err) {}
+      if (tool === 'eraser' || eraserButton(e)) { cur = { erasing: true }; eraseAt(e.clientX, e.clientY); return; }
+      const a = anchorFor(e.clientX, e.clientY); if (a < 0) return;
+      const o = origin(a);
+      const pt = q => [Math.round((q.clientX - o[0]) * 2) / 2, Math.round((q.clientY - o[1]) * 2) / 2,
+        e.pointerType === 'pen' ? +((q.pressure || 0.5).toFixed(2)) : 0.5];
+      cur = { s: { a, c: col, w: 2.4, s: sigOf(anchors[a]), p: [pt(e)] }, o, pt };
+      strokes.push(cur.s);
+    }, true);
+    document.addEventListener('pointermove', e => {
+      if (e.pointerId !== pid) return;
+      if (touchY !== null) { window.scrollBy(0, touchY - e.clientY); touchY = e.clientY; return; }
+      if (!cur) return;
+      e.preventDefault();
+      const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+      for (const ev of (evs.length ? evs : [e])) {
+        if (cur.erasing) { eraseAt(ev.clientX, ev.clientY); continue; }
+        const s = cur.s; s.p.push(cur.pt(ev));
+        const o = origin(s.a) || cur.o;
+        ctx.strokeStyle = colour(s.c); ctx.lineCap = 'round';
+        seg(s, o, s.p.length - 1);
+      }
+    }, true);
+    const end = e => {
+      if (e.pointerId !== pid) return;
+      if (cur) { if (!cur.erasing && cur.s.p.length === 1) schedule(); save(); if (cur.erasing) schedule(); }
+      cur = null; pid = null; touchY = null;
+    };
+    document.addEventListener('pointerup', end, true);
+    document.addEventListener('pointercancel', end, true);
+    document.addEventListener('contextmenu', e => { if (on && !(e.target.closest && e.target.closest(SKIP))) e.preventDefault(); }, true);
+    document.addEventListener('keydown', e => { if (on && e.key === 'Escape') setOn(false); });
+
+    // Writing made in the old per-step pads (before the page-wide pen) is moved onto the page once.
+    function migrateOldPads() {
+      const flag = KEY + ':migrated';
+      if (store(flag) === '1') return;
+      document.querySelectorAll('.ws-attempt').forEach((box, i) => {
+        let v = null;
+        try { v = JSON.parse(store(page + ':attempt:' + i) || 'null'); } catch (e) {}
+        if (!v || !Array.isArray(v.strokes) || !v.strokes.length) return;
+        const a = anchors.indexOf(box); if (a < 0) return;
+        const w = box.clientWidth || 800;
+        v.strokes.forEach(st => {
+          if (!st.p || !st.p.length) return;
+          strokes.push({ a, c: 'k', w: 2.4, s: sigOf(box), p: st.p.map(q => [Math.round(q[0] * w * 2) / 2, Math.round((q[1] * w + 18) * 2) / 2, q[2] == null ? 0.5 : q[2]]) });
+        });
+      });
+      store(flag, '1');
+      if (strokes.length) store(KEY, JSON.stringify({ v: 1, strokes }));
+    }
   }
 
   // =====================================================================
