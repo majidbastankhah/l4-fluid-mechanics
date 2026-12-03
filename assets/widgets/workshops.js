@@ -44,7 +44,8 @@
     // touch-action does not carry into elements that scroll on their own (contents list, wide equations),
     // where a pen stroke would otherwise be taken as a scroll and cut off; finger scrolling is done in JS.
     'html.ws-ink-on body *{touch-action:none}',
-    'html.ws-ink-on main{cursor:crosshair}',
+    // small dot instead of the large crosshair, so the pen tip does not hide the writing
+    'html.ws-ink-on body{cursor:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%228%22 height=%228%22%3E%3Ccircle cx=%224%22 cy=%224%22 r=%222.5%22 fill=%22%2368246D%22 stroke=%22white%22 stroke-width=%221%22/%3E%3C/svg%3E") 4 4,auto}',
     '.ws-ink-bar{position:fixed;right:14px;bottom:14px;z-index:1045;display:flex;align-items:center;gap:.3rem;flex-wrap:wrap;justify-content:flex-end;' +
       'background:rgba(255,255,255,.96);border:1px solid rgba(104,36,109,.35);border-radius:22px;padding:.25rem .35rem;box-shadow:0 2px 10px rgba(0,0,0,.18);font-size:.9rem}',
     '.quarto-dark .ws-ink-bar{background:rgba(34,34,40,.96);border-color:rgba(199,155,208,.45)}',
