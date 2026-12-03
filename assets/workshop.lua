@@ -22,6 +22,7 @@ PDF (printable handout)
 
 local is_html = FORMAT:match("html") ~= nil
 local is_latex = FORMAT:match("latex") ~= nil
+local with_solutions = false   -- PDF only: lecturer copy with the solutions printed (see Pandoc() below)
 
 local function has_gap(block)
   local found = false
@@ -33,6 +34,11 @@ local function blank_version(block)
   return pandoc.walk_block(block, {
     Span = function(s)
       if s.classes:includes("gap") then
+        if is_latex and with_solutions then
+          local out = pandoc.List({ pandoc.RawInline("latex", "\\textcolor[HTML]{1D4ED8}{") })
+          out:extend(s.content); out:insert(pandoc.RawInline("latex", "}"))
+          return out
+        end
         if is_latex then return pandoc.RawInline("latex", "\\underline{\\hspace{2.2cm}}") end
         return pandoc.RawInline("html", '<span class="blank" aria-label="blank"></span>')
       end
@@ -74,6 +80,23 @@ local function writing_space(chars)
     "\\mbox{}\\end{minipage}}\\par\\medskip", cm))  -- \\mbox{} keeps the empty box at full height
 end
 
+local function solution_box(inner)
+  -- lecturer copy: the worked solution in a light box instead of empty writing space
+  local out = pandoc.List({ pandoc.RawBlock("latex",
+    "\\begin{tcolorbox}[breakable,enhanced,colback=blue!3!white,colframe=blue!45!black,boxrule=0.5pt," ..
+    "arc=1pt,left=5pt,right=5pt,top=3pt,bottom=3pt,title={Solution},fonttitle=\\bfseries\\small," ..
+    "coltitle=white,colbacktitle=blue!45!black]") })
+  local in_summary = false               -- drop the "Show step" line (the HTML <summary>)
+  for _, b in ipairs(inner) do
+    local raw = (b.t == "RawBlock") and b.text or ""
+    if raw:match("<summary") then in_summary = true end
+    if not in_summary and not (b.t == "RawBlock" and b.format:match("html")) then out:insert(b) end
+    if raw:match("</summary>") then in_summary = false end
+  end
+  out:insert(pandoc.RawBlock("latex", "\\end{tcolorbox}"))
+  return out
+end
+
 local process -- forward declaration
 
 -- process one list of blocks (top-down, so a list/table with blanks is treated as one unit)
@@ -97,7 +120,9 @@ process = function(blocks)
         end
         j = j + 1
       end
-      if is_latex then
+      if is_latex and with_solutions then
+        out:extend(solution_box(inner))
+      elseif is_latex then
         out:insert(writing_space(words(inner)))
       else
         out:insert(attempt_box(words(inner)))
@@ -142,6 +167,12 @@ end
 
 function Pandoc(doc)
   if not (is_html or is_latex) then return doc end
+  -- lecturer copy with solutions (not published):
+  --   quarto render workshops/workshop1.qmd --to pdf -M solutions:true
+  with_solutions = is_latex and doc.meta.solutions ~= nil and pandoc.utils.stringify(doc.meta.solutions) == "true"
+  if with_solutions and doc.meta.title then
+    doc.meta.title = pandoc.Inlines(pandoc.utils.stringify(doc.meta.title) .. " (with solutions)")
+  end
   doc.blocks = process(doc.blocks)
   return doc
 end

@@ -5,3 +5,4 @@ filters:
   - ../assets/svg-to-pdf.lua
   - ../assets/workshop.lua
 format-links: false   # each page links its handout in the "How to use this page" box
+toc-location: body    # "On this page" at the top, not in the right margin, so the pen can write across the whole page
